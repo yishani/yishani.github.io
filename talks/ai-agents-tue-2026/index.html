@@ -1,0 +1,705 @@
+<!doctype html>
+<html lang="en"><head>
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototype, Test, Iterate</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #fff; color: #111; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif; overflow: hidden; }
+
+  .slide { display: none; position: absolute; inset: 0; padding: 7vh 7vw; flex-direction: column; justify-content: center; }
+  .slide.active { display: flex; }
+
+  h1 { font-size: 4.6vw; font-weight: 600; line-height: 1.1; }
+  h2 { font-size: 3.2vw; font-weight: 600; line-height: 1.15; margin-bottom: 4vh; }
+  p, li { font-size: 2.1vw; line-height: 1.45; }
+  .muted { color: #888; }
+  .big { font-size: 2.6vw; line-height: 1.35; }
+  .label { font-size: 1.5vw; color: #888; margin-bottom: 1vh; }
+  .src { font-size: 1.2vw; color: #aaa; margin-top: 1.5vh; }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 5vw; align-items: start; }
+  .cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3vw; align-items: end; }
+  .center { align-items: center; }
+
+  img.fig { width: 100%; display: block; }
+  audio { width: 100%; height: 4.5vh; display: block; margin-top: .8vh; }
+  svg.diagram { width: 100%; height: auto; display: block; overflow: visible; }
+
+  /* in-slide build: elements with data-from="n" appear at step n */
+  [data-from] { transition: opacity .35s; }
+  .pending { opacity: 0; pointer-events: none; }
+
+  /* icons */
+  svg.ic { width: 4.6vw; height: 4.6vw; fill: none; stroke: #111; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  svg.ic.sm { width: 2.6vw; height: 2.6vw; }
+
+  /* generic diagram parts */
+  .d-box { fill: #fff; stroke: #111; stroke-width: 2; }
+  .d-box.soft { stroke: #bbb; }
+  .d-box.dark { fill: #111; }
+  .d-txt { font-size: 22px; fill: #111; text-anchor: middle; dominant-baseline: middle; }
+  .d-sub { font-size: 16px; fill: #888; text-anchor: middle; dominant-baseline: middle; }
+  .d-lab { font-size: 18px; fill: #888; }
+  .d-arrow { stroke: #111; stroke-width: 2; fill: none; marker-end: url(#m-arr); }
+  .d-arrow.soft { stroke: #bbb; marker-end: url(#m-arr-soft); }
+  .d-bold { font-weight: 700; }
+
+  /* health data */
+  .devices { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 3vw; align-items: start; margin-top: 3vh; }
+  .devices + .scarce { margin-top: 6vh; }
+  .devices img { width: 100%; height: 34vh; object-fit: contain; display: block; }
+  .devices .cap { font-size: 1.7vw; margin-top: 1.2vh; }
+  .devices .cap span { color: #888; }
+  .devices audio { height: 4vh; width: 90%; }
+  .scarce { display: grid; grid-template-columns: 1fr 1.2fr 1fr; gap: 3vw; margin-top: 4vh; padding-top: 3vh; border-top: 2px solid #111; align-items: start; }
+  .scarce .cell { display: grid; grid-template-columns: auto 1fr; column-gap: 1.2vw; align-items: start; }
+  .scarce .h { font-size: 1.9vw; font-weight: 600; }
+  .scarce .s { font-size: 1.45vw; color: #888; margin-top: .4vh; }
+  .bars { display: grid; grid-template-columns: 7.5vw 1fr 5vw; row-gap: 1vh; column-gap: 1vw; align-items: center; margin-top: 1.2vh; }
+  .bars .name, .bars .val { font-size: 1.3vw; }
+  .bars .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .bars .track { height: 1.8vh; }
+  .bars .fill { height: 100%; background: #111; border-radius: 0 3px 3px 0; min-width: 3px; }
+
+  /* knowledge -> code -> data */
+  .kcd { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 2.2vw; align-items: stretch; margin-top: 4vh; }
+  .kcd .dlab { font-size: 1.3vw; color: #888; margin: 1.6vh 0 .4vh; }
+  .kcd audio { width: 100%; height: 4.5vh; margin-top: .6vh; }
+  .kcd .memo { transition: opacity .3s, border-color .3s; }
+  #s-kcd[data-step="1"] .memo:not(.code-memo) { opacity: .3; }
+  #s-kcd[data-step="1"] .code-memo { border: 2px solid #111; }
+  .memo-note { display: inline-block; margin-top: 2.4vh; font-size: 1.4vw; font-weight: 600; color: #fff; background: #111; padding: .6vh 1vw; border-radius: 99px; }
+  .kcd .memo { background: #fff; border: 1px solid #e4e4e4; border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.06); padding: 2.2vh 1.4vw 2.6vh; }
+  .kcd .arrow { font-size: 2.6vw; color: #aaa; text-align: center; padding-top: 16vh; }
+  .kcd .step { font-size: 1.7vw; font-weight: 600; margin-bottom: 1.6vh; }
+  .kcd .step span { color: #888; font-weight: 400; }
+  .bubble { font-size: 1.35vw; line-height: 1.45; padding: 1.2vh 1vw; border-radius: 14px; }
+  .bubble.user { background: #111; color: #fff; margin-left: 18%; border-bottom-right-radius: 4px; }
+  .bubble.model { background: #f2f2f2; margin-top: 1.4vh; margin-right: 6%; border-bottom-left-radius: 4px; }
+  .bubble.model ul { padding-left: 1.2vw; margin-top: .6vh; }
+  .bubble.model li { font-size: 1.3vw; line-height: 1.45; }
+  .bubble pre { font-family: Menlo, Consolas, monospace; font-size: 1.1vw; line-height: 1.55; white-space: pre-wrap; }
+  .bubble pre .c { color: #888; }
+  .schem { width: 100%; height: auto; display: block; margin: .8vh 0 .2vh; }
+
+  /* one shot: label | waveform | player */
+  .ab { display: grid; grid-template-columns: 13vw 1fr 18vw; column-gap: 2vw; row-gap: 5vh; align-items: center; }
+  .ab .lab { font-size: 2vw; font-weight: 600; }
+
+  /* designer */
+  .moves { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2vw; }
+  .move { border-top: 2px solid #111; padding-top: 2.4vh; }
+  .move .w { font-size: 2.1vw; font-weight: 600; margin-top: 1.6vh; }
+  .move .m { font-size: 1.45vw; color: #888; margin-top: 1vh; line-height: 1.35; }
+  .move { transition: opacity .35s; }
+  #s-designer[data-step="3"] .move:not(.kt) { opacity: .25; }
+  .ways { display: grid; grid-template-columns: 1fr 1fr; gap: 6vw; margin-top: 6vh; align-items: end; }
+  .ways svg { width: 22vw; height: auto; display: block; margin-bottom: 1.5vh; }
+  .ways .w { font-size: 2vw; font-weight: 600; }
+  .ways .m { font-size: 1.6vw; color: #888; }
+
+  /* harness diagram */
+  svg.harness { width: 100%; height: auto; display: block; }
+  .h-node rect { fill: #fff; stroke: #bbb; stroke-width: 1.5; transition: all .3s; }
+  .h-node text { font-size: 17px; fill: #999; text-anchor: middle; dominant-baseline: middle; transition: fill .3s; }
+  .h-node.code rect { stroke: #111; stroke-width: 2.5; }
+  .h-node.code text { fill: #111; font-weight: 600; }
+  .h-node.llm rect { fill: #111; stroke: #111; stroke-width: 2.5; }
+  .h-node.llm text { fill: #fff; font-weight: 600; }
+  .h-edge { stroke: #ccc; stroke-width: 1.8; fill: none; marker-end: url(#arr); transition: stroke .3s; }
+  .h-edge.dashed { stroke-dasharray: 6 5; }
+  .harness.lit .h-node:not(.on) { opacity: .3; }
+  .harness.lit .h-edge:not(.on) { opacity: .2; }
+  .h-node.on:not(.llm) rect { stroke: #111; stroke-width: 3; fill: #f0f0f0; }
+  .h-node.on text { fill: #111; }
+  .h-node.llm.on text { fill: #fff; }
+  .h-edge.on { stroke: #111; stroke-width: 2.6; stroke-dasharray: 8 6; animation: flow .8s linear infinite; marker-end: url(#arr-on); }
+  @keyframes flow { to { stroke-dashoffset: -14; } }
+  .legend { font-size: 1.4vw; color: #888; margin-top: 1.5vh; }
+  .legend i { display: inline-block; width: 1.2vw; height: 1.2vw; vertical-align: -0.15vw; margin: 0 .5vw 0 1.5vw; border: 2px solid #111; }
+  .legend i.llm { background: #111; }
+  .caption { font-size: 2vw; min-height: 6vh; margin-top: 2vh; }
+
+  /* tree + edits */
+  svg.tree { width: 100%; height: auto; max-height: 26vh; display: block; }
+  .tree .dot { fill: #ccc; }
+  .tree .edge { stroke: #e2e2e2; stroke-width: 1; }
+  .tree .lin { stroke: #111; stroke-width: 2.5; }
+  .tree .lin-dot { fill: #111; }
+  .tree .cur { fill: #fff; stroke: #111; stroke-width: 3; }
+  .tree .ax { stroke: #bbb; stroke-width: 1; }
+  .tree text { font-size: 12px; fill: #999; }
+  .step-head { font-size: 1.9vw; font-weight: 600; margin: 1.2vh 0 1.8vh; }
+  .tree-bottom { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 1.6vw; height: 30vh; }
+  .card { border-top: 2px solid #111; padding-top: 1.2vh; font-size: 1.55vw; line-height: 1.4; overflow: hidden; }
+  .card .k { display: flex; align-items: center; gap: .6vw; font-size: 1.25vw; color: #888; margin-bottom: 1vh; }
+  .card .k svg { width: 1.7vw; height: 1.7vw; fill: none; stroke: #888; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .card .t { font-weight: 600; }
+  .card .f { font-size: 1.2vw; color: #888; margin-top: .3vh; }
+  svg.fb { width: 100%; height: auto; display: block; margin-top: .6vh; }
+  svg.fb text { font-size: 13px; }
+  .card .et { font-weight: 600; margin-bottom: .8vh; }
+  .note-bubble { background: #f2f2f2; border-radius: 12px; border-top-left-radius: 3px; padding: 1.2vh .9vw; }
+  pre.code { font-family: Menlo, Consolas, monospace; font-size: 1.12vw; line-height: 1.5; white-space: pre-wrap; }
+  pre.code span { display: block; padding: .15vh .4vw; border-radius: 3px; }
+  pre.code .del { color: #999; text-decoration: line-through; }
+  pre.code .add { color: #111; background: #f0f0f0; font-weight: 600; }
+  pre.code .ctx { color: #777; }
+  .libs span { display: block; font-size: 1.3vw; color: #888; padding: .35vh 0; }
+  .libs span.new { color: #111; font-weight: 600; }
+  .libs span.new::before { content: "+ "; }
+  .libs span.reuse { color: #111; }
+  .libs span.reuse::after { content: "  ↺ reused"; color: #888; font-size: 1.1vw; }
+
+  /* after: rows */
+  .rowtag { font-size: 1.5vw; color: #888; margin-bottom: 1.2vh; }
+  .after-row + .after-row { margin-top: 4vh; }
+  .after-row .label { color: #111; font-weight: 600; }
+  .after-row img.beats { height: 24vh; width: auto; display: block; }
+
+  /* takeaways */
+  .parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5vw; }
+  .part { border-top: 2px solid #111; padding-top: 2.4vh; }
+  .part .w { font-size: 2.2vw; font-weight: 600; margin-top: 1.8vh; }
+  .part .m { font-size: 1.6vw; color: #888; margin-top: 1vh; line-height: 1.35; }
+  .minis { display: grid; grid-template-columns: 1fr 1.1fr; gap: 1.6vh 1vw; margin-top: 1.6vh; }
+  .minis div { display: flex; align-items: center; gap: .5vw; font-size: 1.4vw; white-space: nowrap; }
+  .minis svg { width: 2.2vw; height: 2.2vw; fill: none; stroke: #111; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .takeaway { font-size: 2.3vw; margin-top: 6vh; }
+
+
+  /* results */
+  .results { display: grid; grid-template-columns: 11vw repeat(3, minmax(0, 1fr)); gap: 1.4vw; }
+  .results .rlab, .results .rcol { display: grid; grid-template-rows: 6vh 13vh 34vh; grid-template-columns: minmax(0, 1fr); align-items: center; min-width: 0; }
+  .results .rcol { border-radius: 14px; padding: 1.2vh 1.2vw 1.6vh; border: 1px solid #e4e4e4; }
+  .results .rcol.sa { border: 2px solid #111; }
+  .results .rcol.real { background: #f4f4f4; border-color: #f4f4f4; }
+  .results .tag { display: inline-block; font-size: 1.25vw; font-weight: 600; padding: .5vh .9vw; border-radius: 99px; border: 1.5px solid #bbb; color: #555; }
+  .results .sa .tag { background: #111; border-color: #111; color: #fff; }
+  .results .real .tag { border-color: #111; color: #111; background: #fff; }
+  .results .rl { font-size: 1.5vw; font-weight: 600; }
+  .results .rl span { display: block; font-size: 1.15vw; font-weight: 400; color: #888; margin-top: .3vh; }
+  .rsound { display: flex; align-items: center; gap: .8vw; }
+  .rsound img { flex: 1; min-width: 0; height: 9vh; object-fit: fill; }
+  .results .rbeats { width: 100%; height: 32vh; object-fit: contain; mix-blend-mode: multiply; }
+  button.play { flex: none; width: 3.2vw; height: 3.2vw; border-radius: 50%; border: 1.5px solid #111; background: #fff; cursor: pointer; position: relative; }
+  button.play::before { content: ""; position: absolute; left: 54%; top: 50%; transform: translate(-50%,-50%); border-style: solid; border-width: .55vw 0 .55vw .9vw; border-color: transparent transparent transparent #111; }
+  button.play.on { background: #111; }
+  button.play.on::before { left: 50%; width: .9vw; height: 1vw; border: none; background: linear-gradient(90deg,#fff 0 35%,transparent 35% 65%,#fff 65%); }
+  /* closing */
+  .closing { font-size: 4.4vw; line-height: 1.15; letter-spacing: -.02em; }
+  .site { align-self: flex-start; width: fit-content; display: inline-flex; align-items: center; gap: 1.8vw; margin-top: 5vh; padding: 1.6vh 2.4vw 1.6vh 1.6vh; border: 2px solid #111; border-radius: 16px; color: #111; text-decoration: none; }
+  .site img { width: 15vh; height: 15vh; display: block; }
+  .site span { font-size: 2.4vw; font-weight: 600; }
+  .site small { display: block; font-size: 1.2vw; font-weight: 400; color: #888; margin-bottom: .4vh; }
+  .why { display: grid; grid-template-columns: auto 1fr; column-gap: 1.5vw; row-gap: 3vh; align-items: baseline; }
+  .why b { font-size: 2.6vw; }
+  .why span { font-size: 2.2vw; color: #555; }
+
+  .notes { display: none; position: fixed; left: 0; right: 0; bottom: 0; max-height: 34vh; overflow: auto;
+           background: #f4f4f4; border-top: 1px solid #ddd; padding: 2vh 3vw 6vh; font-size: 15px; line-height: 1.5; color: #333; }
+  body.show-notes .notes { display: block; }
+  .count { position: fixed; right: 2vw; bottom: 2vh; font-size: 13px; color: #aaa; }
+  .speaker { display: none; }
+
+  /* edit mode (E to toggle, S to save) */
+  .edit-badge { display: none; position: fixed; left: 2vw; top: 2vh; font-size: 13px; background: #111; color: #fff; padding: 6px 10px; border-radius: 6px; z-index: 10; }
+  body.editing .edit-badge { display: block; }
+  body.editing [contenteditable="true"] { outline: 1px dashed #bbb; outline-offset: 3px; cursor: text; }
+  body.editing [contenteditable="true"]:focus { outline: 2px solid #111; }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <marker id="m-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
+    <marker id="m-arr-soft" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#bbb"/></marker>
+    <!-- icons: 48×48, stroked -->
+    <symbol id="i-lock" viewBox="0 0 48 48"><rect x="11" y="21" width="26" height="20" rx="3"/><path d="M16,21 V15 a8,8 0 0 1 16,0 V21"/><path d="M24,29 V33"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 48 48"><path d="M6,25 L24,7 H41 V24 L23,42 Z"/><circle cx="33" cy="15" r="3"/></symbol>
+    <symbol id="i-bars" viewBox="0 0 48 48"><path d="M8,40 H42"/><path d="M12,40 V8"/><path d="M22,40 V37"/><path d="M32,40 V38"/></symbol>
+    <symbol id="i-outline" viewBox="0 0 48 48"><rect x="10" y="6" width="28" height="36" rx="3"/><path d="M16,15 H32 M16,22 H32 M16,29 H27"/></symbol>
+    <symbol id="i-code" viewBox="0 0 48 48"><rect x="7" y="7" width="34" height="34" rx="3"/><path d="M20,18 L14,24 L20,30 M28,18 L34,24 L28,30"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 48 48"><path d="M7,34 A17,17 0 0 1 41,34"/><path d="M24,34 L32,21"/><circle cx="24" cy="34" r="2.5"/><path d="M12,34 H14 M34,34 H36"/></symbol>
+    <symbol id="i-tree" viewBox="0 0 48 48"><circle cx="24" cy="8" r="3.5"/><circle cx="12" cy="24" r="3.5"/><circle cx="36" cy="24" r="3.5"/><circle cx="6" cy="40" r="3.5"/><circle cx="18" cy="40" r="3.5"/><circle cx="30" cy="40" r="3.5"/><circle cx="42" cy="40" r="3.5"/><path d="M22,11 L14,21 M26,11 L34,21 M10,27 L7,37 M14,27 L17,37 M34,27 L31,37 M38,27 L41,37"/></symbol>
+    <symbol id="i-book" viewBox="0 0 48 48"><path d="M6,11 C12,8 19,8 24,12 C29,8 36,8 42,11 V39 C36,36 29,36 24,40 C19,36 12,36 6,39 Z"/><path d="M24,12 V40"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 48 48"><path d="M7,9 H41 V32 H22 L13,40 V32 H7 Z"/><path d="M17,20.5 H17.1 M24,20.5 H24.1 M31,20.5 H31.1" stroke-width="4"/></symbol>
+    <symbol id="i-reflect" viewBox="0 0 48 48"><path d="M38,18 A15,15 0 1 0 39,28"/><path d="M39,9 V18 H30"/></symbol>
+    <symbol id="i-pencil" viewBox="0 0 48 48"><path d="M9,39 L11,30 L32,9 L39,16 L18,37 Z"/><path d="M28,13 L35,20"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 48 48"><path d="M4,24 H12 L16,10 L21,38 L26,16 L30,30 L33,24 H44"/></symbol>
+  </defs>
+</svg>
+
+<!-- 1 · Cover -->
+<section class="slide active">
+  <h1>Prototype, test, iterate</h1>
+  <p class="big muted" style="margin-top:2vh">A case from healthcare</p>
+  <p class="muted" style="margin-top:6vh;font-size:1.7vw">Yishan Wang · Eindhoven University of Technology</p>
+</section>
+
+<!-- 2 · One-shot vs agentic workflow vs optimization loop -->
+<section class="slide" data-steps="2" id="s-modes">
+  <h2 style="margin-bottom:3vh">When does the AI stop?</h2>
+  <svg class="diagram" id="modes" viewBox="0 0 1200 560"></svg>
+</section>
+
+<!-- 3 · Design works in loops -->
+<section class="slide">
+  <h2>Design works in loops</h2>
+  <div class="design-loop" style="width:46%;margin:0 auto"></div>
+</section>
+
+<!-- 4 · Test case: health data -->
+<section class="slide">
+  <h2>Health data is hard to come by</h2>
+  <div class="devices">
+    <div><img src="assets/img/ecg_nih.jpg" alt="Illustration of a patient with ECG electrodes connected to an ECG machine"><p class="cap"><b>ECG</b></p></div>
+    <div><img src="assets/img/watch.jpg" alt="A smartwatch on a wrist"><p class="cap"><b>PPG</b></p></div>
+    <div><img src="assets/img/stethoscope.jpg" alt="A stethoscope"><p class="cap"><b>Respiratory audio</b></p></div>
+  </div>
+</section>
+
+<!-- 5 · Knowledge -> code -> data -->
+<section class="slide" data-steps="1" id="s-kcd">
+  <h2>Can a language model make the data?</h2>
+  <div class="kcd">
+    <div class="memo">
+      <p class="step">1 · Knowledge</p>
+      <p class="bubble user">What does aortic stenosis sound like?</p>
+      <div class="bubble model">A harsh murmur between two heart sounds.
+        <svg class="schem" id="schem" viewBox="0 0 300 80"></svg></div>
+    </div>
+    <div class="memo code-memo">
+      <p class="step">2 · Code</p>
+      <p class="bubble user">Write code that makes this sound.</p>
+      <div class="bubble model"><pre><span class="c"># Generate turbulent noise</span>
+noise = np.random.randn(n_samples)
+<span class="c"># Create the diamond-shaped envelope</span>
+return filtered_noise * envelope</pre></div>
+      <p class="memo-note" data-from="1">The simulator: what we improve</p>
+    </div>
+    <div class="memo">
+      <p class="step">3 · Data</p>
+      <p class="dlab">Generated</p>
+      <img class="fig" src="assets/fig/as_wave_first.png" alt="Waveform of the simulated heart sound">
+      <audio controls preload="auto" src="assets/audio/as_first_try.wav"></audio>
+      <p class="dlab">Real patient</p>
+      <img class="fig" src="assets/fig/as_wave_real.png" alt="Waveform of a real heart sound with aortic stenosis">
+      <audio controls preload="auto" src="assets/audio/as_real_2.wav"></audio>
+    </div>
+  </div>
+</section>
+
+<!-- 7 · What would a designer do -->
+<section class="slide" data-steps="3" id="s-designer">
+  <h2>What would a designer do next?</h2>
+  <div class="moves" data-from="1">
+    <div class="move"><svg class="ic"><use href="#i-outline"/></svg><p class="w">Outline</p><p class="m" data-from="2">Blueprint</p></div>
+    <div class="move"><svg class="ic"><use href="#i-code"/></svg><p class="w">Prototype</p><p class="m" data-from="2">Simulator code</p></div>
+    <div class="move"><svg class="ic"><use href="#i-gauge"/></svg><p class="w">Feedback</p><p class="m" data-from="2">Score + report</p></div>
+    <div class="move kt"><svg class="ic"><use href="#i-reflect"/></svg><p class="w">More attempts</p><p class="m" data-from="2">Revise, 100 times</p></div>
+    <div class="move"><svg class="ic"><use href="#i-book"/></svg><p class="w">Notes</p><p class="m" data-from="2">Library of what worked</p></div>
+  </div>
+  <div class="ways" data-from="3">
+    <div><svg class="chain" viewBox="0 0 300 70"></svg><p class="w">One line</p><p class="m">Each version replaces the last.</p></div>
+    <div><svg class="mini-tree" viewBox="0 0 260 110"></svg><p class="w">A tree</p><p class="m">Keep every version, grow the best branch.</p></div>
+  </div>
+</section>
+
+<!-- 8 · Harness diagram (animated) -->
+<section class="slide" data-steps="9" id="s-harness">
+  <h2>SimAuthor</h2>
+  <div class="harness-wrap" style="width:92%"></div>
+  <p class="legend"><i class="llm" style="margin-left:0"></i>language model <i></i>code</p>
+  <p class="caption" id="harness-caption">&nbsp;</p>
+</section>
+
+<!-- 9 · Tree + code edits (animated) -->
+<section class="slide" data-steps="5" id="s-tree">
+  <h2 style="margin-bottom:1.5vh">One real run, 100 attempts</h2>
+  <svg class="tree" id="tree-svg" viewBox="0 0 1100 215"></svg>
+  <div class="step-head" id="tree-head"></div>
+  <div class="tree-bottom">
+    <div class="card"><span class="k"><svg viewBox="0 0 48 48"><use href="#i-gauge"/></svg>Feedback</span><div id="tree-report"></div></div>
+    <div class="card"><span class="k"><svg viewBox="0 0 48 48"><use href="#i-code"/></svg>Edit</span><div class="et" id="tree-et"></div><pre class="code" id="tree-code"></pre></div>
+    <div class="card"><span class="k"><svg viewBox="0 0 48 48"><use href="#i-book"/></svg>Library</span><div class="libs" id="tree-lib"></div></div>
+  </div>
+</section>
+
+<!-- 9 · Results: first attempt, SimAuthor, real -->
+<section class="slide">
+  <h2 style="margin-bottom:4vh">Closer to real</h2>
+  <div class="results">
+    <div class="rlab"><p class="rh">&nbsp;</p><p class="rl">Heart sound<span>narrowed heart valve</span></p><p class="rl">ECG<span>heartbeats of 16 patients</span></p></div>
+    <div class="rcol">
+      <p class="rh"><span class="tag">First attempt</span></p>
+      <div class="rsound"><button class="play" data-src="assets/audio/as_first_try.wav" aria-label="Play First attempt"></button><img src="assets/fig/as_wave_first.png" alt="First attempt: heart sound"></div>
+      <img class="rbeats" src="assets/fig/lqt_beats_first.png" alt="First attempt: heartbeats of 16 patients">
+    </div>
+    <div class="rcol sa">
+      <p class="rh"><span class="tag">SimAuthor</span></p>
+      <div class="rsound"><button class="play" data-src="assets/audio/as_simauthor.wav" aria-label="Play SimAuthor"></button><img src="assets/fig/as_wave_after.png" alt="SimAuthor: heart sound"></div>
+      <img class="rbeats" src="assets/fig/lqt_beats_after.png" alt="SimAuthor: heartbeats of 16 patients">
+    </div>
+    <div class="rcol real">
+      <p class="rh"><span class="tag">Real</span></p>
+      <div class="rsound"><button class="play" data-src="assets/audio/as_real_2.wav" aria-label="Play Real"></button><img src="assets/fig/as_wave_real.png" alt="Real: heart sound"></div>
+      <img class="rbeats" src="assets/fig/lqt_beats_real.png" alt="Real: heartbeats of 16 patients">
+    </div>
+  </div>
+</section>
+
+<!-- 11 · Takeaways (build) -->
+<section class="slide" data-steps="4" id="s-takeaways">
+  <h2>What an improving loop needs</h2>
+  <div class="parts">
+    <div class="part" data-from="1"><svg class="ic"><use href="#i-code"/></svg><p class="w">Artifact</p><p class="m">The thing being made, written as code so it can be changed.</p></div>
+    <div class="part" data-from="2"><svg class="ic"><use href="#i-gauge"/></svg><p class="w">Evaluator</p><p class="m">Decides what counts as better.</p></div>
+    <div class="part" data-from="3"><svg class="ic"><use href="#i-chat"/></svg><p class="w">Proposer</p><p class="m">A model that makes the next version.</p></div>
+    <div class="part" data-from="4"><svg class="ic"><use href="#i-reflect"/></svg><p class="w">Self-improvement</p>
+      <div class="minis">
+        <div><svg viewBox="0 0 48 48"><use href="#i-tree"/></svg>Search</div>
+        <div><svg viewBox="0 0 48 48"><use href="#i-book"/></svg>Memory</div>
+        <div><svg viewBox="0 0 48 48"><use href="#i-chat"/></svg>Reflection</div>
+        <div><svg viewBox="0 0 48 48"><use href="#i-pencil"/></svg>Self-rewrite</div>
+      </div></div>
+  </div>
+</section>
+
+<!-- 11 · Closing -->
+<section class="slide">
+  <div class="cols center">
+    <div class="design-loop"></div>
+    <h1 class="closing">Let AI iterate.<br>You set the goal.</h1>
+  </div>
+  <a class="site" href="https://yishani.github.io/SimAuthor" target="_blank"><img src="assets/img/simauthor_qr.svg" alt="QR code for yishani.github.io/SimAuthor"><span><small>Project page</small>yishani.github.io/SimAuthor</span></a>
+</section>
+
+<div class="notes" id="notes"></div>
+<div class="count" id="count"></div>
+
+<script>
+/* ---------- design loop (circle) ---------- */
+function designLoop(el) {
+  const labels = (el.dataset.labels || 'Prototype,Test,Learn,Iterate').split(',');
+  const bold = (el.dataset.bold || '').split(',').filter(Boolean).map(Number);
+  const cx = 300, cy = 230, R = 165;
+  const pos = [[cx, cy - R], [cx + R, cy], [cx, cy + R], [cx - R, cy]];
+  let s = `<svg class="diagram" viewBox="0 0 600 460">`;
+  for (let k = 0; k < 4; k++) {
+    const a0 = -Math.PI / 2 + k * Math.PI / 2 + 0.42, a1 = a0 + Math.PI / 2 - 0.84;
+    s += `<path class="d-arrow" d="M${cx + R * Math.cos(a0)},${cy + R * Math.sin(a0)} A${R},${R} 0 0 1 ${cx + R * Math.cos(a1)},${cy + R * Math.sin(a1)}"/>`;
+  }
+  pos.forEach(([x, y], k) => {
+    const b = bold.includes(k);
+    s += `<text class="d-txt${b ? ' d-bold' : ''}" x="${x}" y="${y}" style="font-size:${b ? 30 : 26}px;${bold.length && !b ? 'fill:#999' : ''}">${labels[k]}</text>`;
+  });
+  el.innerHTML = s + '</svg>';
+}
+document.querySelectorAll('.design-loop').forEach(designLoop);
+
+/* ---------- slide 2: three ways to use a model, one poster example ---------- */
+(function () {
+  const svg = document.getElementById('modes');
+  /* poster thumbnail: o.tw title width (overflows past 42), o.th title height, o.txt body-text thickness */
+  const poster = (x, y, o = {}) => {
+    const tw = o.tw || 42, th = o.th || 7, tx = o.txt || 2.5, st = o.dim ? '#bbb' : '#111', w = 54, h = 76;
+    let g = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="#fff" stroke="${o.best ? '#111' : st}" stroke-width="${o.best ? 3 : 1.5}"/>`;
+    g += `<rect x="${x + 6}" y="${y + 8}" width="${tw}" height="${th}" fill="${o.dim ? '#bbb' : '#111'}"/>`;
+    g += `<rect x="${x + 6}" y="${y + 10 + th}" width="28" height="2.5" fill="#999"/>`;
+    g += `<rect x="${x + 6}" y="${y + 18 + th}" width="42" height="${44 - th - 3 * tx - 8}" fill="#e2e2e2"/>`;
+    for (let k = 0; k < 3; k++) g += `<rect x="${x + 6}" y="${y + h - 6 - (3 - k) * (tx + 2.5)}" width="${[40, 36, 26][k]}" height="${tx}" fill="#aaa"/>`;
+    if (tw > 42) g += `<circle cx="${x + w}" cy="${y + 8 + th / 2}" r="11" fill="none" stroke="#111" stroke-width="1.5" stroke-dasharray="3 3"/>`;
+    return g;
+  };
+  const box = (x, y, w, t, soft) => `<rect class="d-box${soft ? ' soft' : ''}" x="${x}" y="${y}" width="${w}" height="56" rx="8"/><text class="d-txt" x="${x + w / 2}" y="${y + 29}" style="font-size:20px">${t}</text>`;
+  const arr = (x1, y1, x2, y2, soft) => `<path class="d-arrow${soft ? ' soft' : ''}" d="M${x1},${y1} L${x2},${y2}"/>`;
+  const lab = (y, t, q, strong) => `<text class="d-lab" x="0" y="${y}" style="${strong ? 'fill:#111;font-weight:600' : ''}">${t}</text><text class="d-sub" x="0" y="${y + 24}" style="text-anchor:start">${q}</text>`;
+  const note = (x, y, t) => `<text class="d-sub" x="${x}" y="${y}" style="text-anchor:start;font-size:17px">${t}</text>`;
+  let s = '';
+  /* row 1: one-shot */
+  s += `<g>${lab(40, 'One-shot', '"Make a poster for my talk"')}${box(270, 18, 120, 'Model', true)}${arr(394, 46, 444, 46, true)}${poster(452, 8, { tw: 62 })}${note(560, 52, 'One answer. Nobody checks.')}</g>`;
+  /* row 2: agentic workflow */
+  let r = `${lab(205, 'Agentic workflow', '"Make a poster for my talk"')}`;
+  r += box(270, 183, 100, 'Plan') + arr(374, 211, 404, 211) + box(410, 183, 140, 'Write code') + arr(554, 211, 584, 211);
+  r += box(590, 183, 110, 'Render') + arr(704, 211, 734, 211) + box(740, 183, 190, 'Look: it overflows');
+  r += `<path class="d-arrow" d="M835,243 C835,285 480,285 480,247"/><text class="d-sub" x="658" y="292">fix</text>`;
+  r += arr(934, 211, 978, 211) + poster(986, 173) + `<text class="d-txt" x="1054" y="212" style="font-size:20px;text-anchor:start">Done ✓</text>`;
+  s += `<g data-from="1">${r}${note(270, 330, 'Uses tools, checks its own work, stops when the task is done.')}</g>`;
+  /* row 3: optimization loop */
+  let o = `${lab(410, 'Keep improving', '"Make a poster for my talk"', true)}`;
+  o += box(270, 388, 140, 'Write code') + arr(414, 416, 444, 416) + box(450, 388, 120, 'Score') + arr(574, 416, 604, 416);
+  const V = [[0.41, { th: 6, txt: 2 }], [0.55, { th: 9, txt: 2.5 }], [0.48, { th: 7, txt: 2, tw: 36 }], [0.67, { th: 11, txt: 3 }], [0.74, { th: 12, txt: 3.5 }], [0.62, { th: 10, txt: 3, tw: 34 }]];
+  V.forEach(([sc, op], k) => { const x = 612 + k * 66, best = k === 4;
+    o += poster(x, 368, Object.assign({ dim: !best, best }, op));
+    o += `<text class="d-sub" x="${x + 27}" y="464" style="${best ? 'fill:#111;font-weight:700' : ''}">${sc.toFixed(2)}</text>`; });
+  o += `<text class="d-sub" x="1030" y="404" style="text-anchor:start">keep all</text>`;
+  o += `<path class="d-arrow" d="M903,480 C903,530 340,530 340,448"/><text class="d-sub" x="620" y="538">revise the best · ×100</text>`;
+  s += `<g data-from="2">${o}</g>`;
+  svg.innerHTML = s;
+})();
+
+/* ---------- murmur schematic: S1, diamond-shaped murmur, S2 ---------- */
+(function () {
+  const el = document.getElementById('schem'); let s = '';
+  const burst = (x0, w, amp, f) => { let d = `M${x0},40`; for (let x = 0; x <= w; x += 1) { const env = Math.sin(Math.PI * x / w); d += ` L${x0 + x},${40 - amp * env * Math.sin(x * f)}`; } return d; };
+  s += `<path d="${burst(20, 26, 30, 1.3)}" fill="none" stroke="#111" stroke-width="1.6"/>`;
+  let d = 'M70,40'; for (let x = 0; x <= 150; x += 2.2) { const env = 1 - Math.abs(x - 75) / 75; d += ` L${70 + x},${40 + (x / 2.2 % 2 < 1 ? -1 : 1) * 22 * env * (0.6 + 0.4 * Math.abs(Math.sin(x * 7.3)))}`; }
+  s += `<path d="${d}" fill="none" stroke="#888" stroke-width="1"/>`;
+  s += `<path d="M70,40 L145,14 L220,40 L145,66 Z" fill="none" stroke="#111" stroke-width="1.2" stroke-dasharray="3 3"/>`;
+  s += `<path d="${burst(240, 22, 22, 1.5)}" fill="none" stroke="#111" stroke-width="1.6"/>`;
+  s += `<text x="33" y="78" font-size="13" text-anchor="middle" fill="#888">S1</text><text x="145" y="78" font-size="13" text-anchor="middle" fill="#888">murmur</text><text x="251" y="78" font-size="13" text-anchor="middle" fill="#888">S2</text>`;
+  el.innerHTML = s;
+})();
+
+/* ---------- one line of revisions (designer slide) ---------- */
+(function () {
+  const el = document.querySelector('.chain'); let s = '';
+  for (let k = 0; k < 5; k++) { const x = 20 + k * 65;
+    if (k) s += `<line x1="${x - 57}" y1="35" x2="${x - 8}" y2="35" stroke="#111" stroke-width="2" marker-end="url(#m-arr)"/>`;
+    s += `<circle cx="${x}" cy="35" r="${k === 4 ? 6 : 5}" fill="${k === 4 ? '#111' : '#fff'}" stroke="#111" stroke-width="2"/>`; }
+  el.innerHTML = s;
+})();
+/* ---------- mini tree (designer slide) ---------- */
+(function () {
+  const el = document.querySelector('.mini-tree'); let s = '';
+  const N = [[20,55],[70,30],[70,80],[120,15],[120,45],[120,95],[170,10],[170,32],[170,60],[220,22],[220,50],[220,5]];
+  const P = [-1,0,0,1,1,2,3,3,4,7,7,6];
+  const best = [0,1,3,7,9];
+  for (let k = 1; k < N.length; k++) s += `<line x1="${N[P[k]][0]}" y1="${N[P[k]][1]}" x2="${N[k][0]}" y2="${N[k][1]}" stroke="${best.includes(k) && best.includes(P[k]) ? '#111' : '#ccc'}" stroke-width="${best.includes(k) && best.includes(P[k]) ? 2.5 : 1.5}"/>`;
+  N.forEach(([x, y], k) => s += `<circle cx="${x}" cy="${y}" r="${best.includes(k) ? 5.5 : 4}" fill="${best.includes(k) ? '#111' : '#ccc'}"/>`);
+  el.innerHTML = s;
+})();
+
+/* ---------- SimAuthor harness (layout follows the paper figure) ---------- */
+const H_NODES = {
+  orch:   { x: 250, y: 60,  label: 'Search orchestrator', kind: 'code' },
+  sel:    { x: 480, y: 60,  label: 'Selected simulator' },
+  ref:    { x: 710, y: 60,  label: 'Refiner', kind: 'llm' },
+  blue:   { x: 950, y: 60,  label: 'Scientific blueprint' },
+  score:  { x: 250, y: 190, label: 'Score' },
+  report: { x: 480, y: 190, label: 'Discrepancy report' },
+  refd:   { x: 710, y: 190, label: 'Refined simulator' },
+  lib:    { x: 950, y: 190, label: 'Mechanism library' },
+  real:   { x: 90,  y: 320, label: 'Scarce real samples' },
+  eval:   { x: 365, y: 320, label: 'Evaluator', kind: 'code' },
+  sim:    { x: 710, y: 320, label: 'Simulated samples' },
+};
+const H_EDGES = [
+  ['real','eval'], ['sim','eval'], ['eval','score'], ['eval','report'],
+  ['score','orch'], ['orch','sel'], ['sel','ref'], ['blue','ref'], ['report','ref'], ['lib','ref'],
+  ['ref','refd'], ['refd','sim'], ['refd','lib', true],
+];
+const H_STEPS = [
+  null,
+  { on: null, edges: null,   /* initialize: nothing highlighted */
+    cap: '<b>0 Initialize.</b> The model writes a blueprint, then a first simulator.' },
+  { on: ['real','sim','eval','score','report'], edges: ['real-eval','sim-eval','eval-score','eval-report'],
+    cap: '<b>1 Evaluate.</b> A score says how far. A report says which way.' },
+  { on: ['score','orch','sel'], edges: ['score-orch','orch-sel'],
+    cap: '<b>2 Select.</b> Scores decide which simulator to build on.' },
+  { on: ['sel','report','blue','lib','ref','refd'], edges: ['sel-ref','report-ref','blue-ref','lib-ref','ref-refd'],
+    cap: '<b>3 Refine.</b> The model revises it, guided by the report.' },
+  { on: ['refd','sim','lib'], edges: ['refd-sim','refd-lib'],
+    cap: '<b>4 Run and remember.</b> Edits that worked are saved.' },
+  { on: Object.keys(H_NODES), edges: H_EDGES.map(e => e[0] + '-' + e[1]),
+    cap: 'Repeat, 100 times.' },
+  { on: ['blue','sel','report','ref','refd'], edges: ['blue-ref','sel-ref','report-ref','ref-refd'],
+    cap: '<b>Agentic workflow.</b> The model plans, then writes and edits code.' },
+  { on: ['real','sim','eval','score','orch','sel'], edges: ['real-eval','sim-eval','eval-score','score-orch','orch-sel'],
+    cap: '<b>Keep improving.</b> Score every version, keep them all, pick the next.' },
+  { on: ['refd','lib','ref'], edges: ['refd-lib','lib-ref'],
+    cap: '<b>A little self-improvement.</b> It remembers what worked.' },
+];
+function clipLine(A, B, w, h) {
+  const dx = B.x - A.x, dy = B.y - A.y, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+  const clip = (P, sx, sy) => {
+    const tx = sx ? (w / 2 + 6) / Math.abs(sx) : Infinity, ty = sy ? (h / 2 + 6) / Math.abs(sy) : Infinity;
+    const t = Math.min(tx, ty); return [P.x + sx * t, P.y + sy * t];
+  };
+  const [x1, y1] = clip(A, ux, uy), [x2, y2] = clip(B, -ux, -uy);
+  return `M${x1},${y1} L${x2},${y2}`;
+}
+function buildHarness() {
+  let s = `<svg class="harness" viewBox="0 0 1050 360">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#ccc"/></marker>
+      <marker id="arr-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#111"/></marker>
+    </defs>`;
+  for (const [a, b, dashed] of H_EDGES)
+    s += `<path class="h-edge${dashed ? ' dashed' : ''}" data-e="${a}-${b}" d="${clipLine(H_NODES[a], H_NODES[b], 180, 46)}"/>`;
+  for (const [k, n] of Object.entries(H_NODES))
+    s += `<g class="h-node ${n.kind || ''}" data-n="${k}"><rect x="${n.x - 90}" y="${n.y - 23}" width="180" height="46" rx="8"/><text x="${n.x}" y="${n.y + 1}">${n.label}</text></g>`;
+  return s + '</svg>';
+}
+function lightHarness(root, step) {
+  const svg = root.querySelector('svg'), st = H_STEPS[step];
+  const lit = !!(st && st.on);
+  svg.classList.toggle('lit', lit);
+  svg.querySelectorAll('.h-node').forEach(g => g.classList.toggle('on', lit && st.on.includes(g.dataset.n)));
+  svg.querySelectorAll('.h-edge').forEach(p => p.classList.toggle('on', lit && st.edges.includes(p.dataset.e)));
+}
+document.querySelector('#s-harness .harness-wrap').innerHTML = buildHarness();
+
+/* ---------- real run: long QT ECG, seed 3 (data/runs/LQT.json) ---------- */
+const TREE = [[-1,0.286],[0,0.392],[1,0.332],[1,0.412],[3,0.513],[4,0.367],[4,0.417],[4,0.49],[4,0.41],[4,0.416],[4,0.445],[4,0.39],[4,0.433],[4,0.421],[4,0.424],[4,0.382],[4,0.37],[4,0.415],[4,0.447],[4,0.415],[4,0.429],[7,0.499],[21,0.466],[4,0.461],[4,0.454],[4,0.431],[4,0.414],[4,0.385],[4,0.401],[4,0.422],[4,0.424],[4,0.349],[4,0.373],[4,0.332],[4,0.364],[4,0.344],[4,0.437],[4,0.298],[4,0.34],[21,0.52],[39,0.55],[40,0.442],[40,0.499],[40,0.459],[40,0.502],[40,0.448],[40,0.519],[40,0.47],[40,0.497],[40,0.497],[40,0.519],[40,0.481],[40,0.47],[40,0.505],[40,0.529],[54,0.569],[55,0.489],[55,0.52],[55,0.586],[58,0.49],[58,0.414],[58,0.476],[58,0.37],[58,0.43],[58,0.451],[58,0.435],[58,0.389],[58,0.47],[58,0.395],[58,0.465],[58,0.416],[58,0.44],[58,0.353],[58,0.44],[58,0.373],[58,0.336],[58,0.455],[58,0.337],[58,0.437],[58,0.463],[58,0.549],[58,0.361],[58,0.32],[58,0.443],[58,0.471],[58,0.577],[85,0.434],[85,0.427],[85,0.594],[88,0.448],[88,0.433],[88,0.458],[88,0.417],[88,0.411],[88,0.467],[88,0.424],[88,0.531],[88,0.432],[88,0.411],[88,0.42],[88,0.443]];
+const LINEAGE = [0, 1, 3, 4, 7, 21, 39, 40, 54, 55, 58, 85, 88];
+/* mechanism library entries: [source attempt, plain-language name] */
+const LIB = [[1,'Alternating T waves'],[4,'T wave fills the QT'],[39,'Pink-noise wander'],[40,'Remove offset'],[55,'Brown-noise wander']];
+/* feedback = the parent's report (ECGFounder embeddings): r = spread ratio gen/real, g = centroid-similarity gap */
+const EDITS = [
+  {"node": 0, "head": "Attempt 0 · first simulator · score 0.29", "fb": null, "et": "Writes a first simulator from its blueprint", "code": [["ctx", "# LQTS Severity (QTc > 460 ms is typically prolonged; we simulate 460-650 ms)"], ["ctx", "qtc = np.random.uniform(0.46, 0.65)"]]},
+  {"node": 1, "head": "Attempt 0 → 1 · 0.29 → 0.39", "fb": {"t": "Patients look too alike", "r": 0.736, "g": 0.078}, "et": "Give every patient their own heartbeat shape", "code": [["add", "# Subject-specific P-QRS morphology (adds inter-sample variance to combat mode collapse)"], ["add", "r_amp = np.random.uniform(0.8, 1.5)"], ["add", "current_twa = twa_delta * (1 if i % 2 == 0 else -1)"]]},
+  {"node": 4, "head": "Attempt 3 → 4 · 0.41 → 0.51", "fb": {"t": "Still too alike", "r": 0.834, "g": 0.046}, "et": "Stretch the T wave to fill the long QT interval", "code": [["add", "# --- T Wave (Dynamic ST-segment aware positioning) ---"], ["add", "sigma_t = t_duration / 5.0"], ["del", "qtc = np.random.uniform(0.46, 0.60)"], ["add", "qtc = np.random.uniform(0.45, 0.62)"]]},
+  {"node": 39, "head": "Attempt 21 → 39 · 0.50 → 0.52", "fb": {"t": "Shape still a bit off", "r": 1.075, "g": 0.045}, "et": "A wandering baseline, like a real recording", "code": [["add", "def generate_pink_noise(N, fs):"], ["add", "\"\"\"Generates 1/f pink noise for realistic physiological baseline wander.\"\"\""]]},
+  {"node": 55, "head": "Attempt 54 → 55 · 0.53 → 0.57", "fb": {"t": "Too alike again", "r": 0.867, "g": 0.022}, "et": "Smoother wander, wider range of heart rates", "code": [["del", "X = X / (f ** 0.5)"], ["add", "X = X / f   # 1/f amplitude spectrum -> 1/f^2 power spectrum"], ["del", "hr_mean = np.random.uniform(45.0, 95.0) # bpm"], ["add", "hr_mean = np.random.uniform(40.0, 100.0) # bpm"]]},
+  {"node": 88, "head": "Attempt 85 → 88 · 0.58 → 0.59 · best of 100", "fb": {"t": "Close; slightly too varied", "r": 1.112, "g": 0.024}, "et": "Narrow the QRS spike to a normal width", "code": [["ctx", "# Wave widths (adjusted for normal physiological QRS duration: 80-100 ms)"], ["del", "r_width = np.random.uniform(0.010, 0.018)"], ["add", "r_width = np.random.uniform(0.006, 0.012)  # Narrowed for sharp R wave"]]},
+];
+const TX = i => 40 + i * 10.5, TY = s => 190 - (s - 0.25) / 0.37 * 170;
+const esc = t => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+/* two point clouds of ECG features: real (grey, fixed) and simulated (black), spread = r × real, shifted by the centroid gap */
+const CLOUD = (() => { let x = 7; const r = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  const g = () => Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(2 * Math.PI * r());
+  return Array.from({ length: 70 }, () => [g(), g()]); })();
+function fbCloud(fb) {
+  const cx = 110, cy = 38, sd = 13, dx = fb.g * 700;
+  let s = `<svg class="fb" viewBox="0 0 240 94">`;
+  CLOUD.slice(0, 35).forEach(([a, b]) => s += `<circle cx="${(cx + a * sd * 1.6).toFixed(1)}" cy="${(cy + b * sd * .8).toFixed(1)}" r="3" fill="#ccc"/>`);
+  CLOUD.slice(35).forEach(([a, b]) => s += `<circle cx="${(cx + dx + a * sd * 1.6 * fb.r).toFixed(1)}" cy="${(cy + b * sd * .8 * fb.r).toFixed(1)}" r="2.6" fill="none" stroke="#111" stroke-width="1.4"/>`);
+  s += `<circle cx="16" cy="85" r="4" fill="#ccc"/><text x="24" y="89" fill="#888">real patients</text>`;
+  s += `<circle cx="126" cy="85" r="3.6" fill="none" stroke="#111" stroke-width="1.4"/><text x="134" y="89" fill="#111">simulated</text>`;
+  return s + '</svg>';
+}
+function drawTree(step) {
+  const e = EDITS[step], last = step === EDITS.length - 1, upto = last ? TREE.length - 1 : e.node;
+  const lin = LINEAGE.slice(0, LINEAGE.indexOf(e.node) + 1);
+  let s = `<line class="ax" x1="40" y1="194" x2="1090" y2="194"/><text x="40" y="210">attempt 0</text><text x="1090" y="210" text-anchor="end">100</text>`;
+  s += `<text x="2" y="12">score</text>`;
+  for (const v of [0.3, 0.4, 0.5]) s += `<text x="2" y="${TY(v) + 4}">${v}</text><line class="ax" x1="32" y1="${TY(v)}" x2="38" y2="${TY(v)}"/>`;
+  for (let i = 1; i <= upto; i++) { const [p] = TREE[i]; s += `<line class="edge" x1="${TX(p)}" y1="${TY(TREE[p][1])}" x2="${TX(i)}" y2="${TY(TREE[i][1])}"/>`; }
+  for (let k = 1; k < lin.length; k++) { const a = lin[k - 1], b = lin[k]; s += `<line class="lin" x1="${TX(a)}" y1="${TY(TREE[a][1])}" x2="${TX(b)}" y2="${TY(TREE[b][1])}"/>`; }
+  for (let i = 0; i <= upto; i++) s += `<circle class="${lin.includes(i) ? 'lin-dot' : 'dot'}" cx="${TX(i)}" cy="${TY(TREE[i][1])}" r="${lin.includes(i) ? 5 : 3.5}"/>`;
+  s += `<circle class="cur" cx="${TX(e.node)}" cy="${TY(TREE[e.node][1])}" r="8"/>`;
+  document.getElementById('tree-svg').innerHTML = s;
+  document.getElementById('tree-head').textContent = e.head;
+  document.getElementById('tree-report').innerHTML = e.fb
+    ? `<div class="t">${e.fb.t}</div>${fbCloud(e.fb)}`
+    : '<span class="muted">—</span>';
+  document.getElementById('tree-et').textContent = e.et;
+  document.getElementById('tree-code').innerHTML = e.code.map(([t, l]) => `<span class="${t}">${t === 'add' ? '+ ' : t === 'del' ? '− ' : ''}${esc(l)}</span>`).join('');
+  const libs = LIB.filter(([n]) => n <= upto);
+  document.getElementById('tree-lib').innerHTML = libs.length
+    ? libs.map(([n, name]) => `<span class="${n === e.node ? 'new' : ''}">${name}</span>`).join('')
+    : '<span>empty</span>';
+}
+
+
+/* round play buttons (results slide) */
+(() => { let cur = null, curBtn = null;
+  document.querySelectorAll('button.play').forEach(b => b.addEventListener('click', () => {
+    if (curBtn === b) { cur.pause(); b.classList.remove('on'); cur = curBtn = null; return; }
+    if (cur) { cur.pause(); curBtn.classList.remove('on'); }
+    cur = new Audio(b.dataset.src); curBtn = b; b.classList.add('on'); cur.play();
+    cur.onended = () => { b.classList.remove('on'); if (curBtn === b) cur = curBtn = null; };
+  }));
+})();
+/* ---------- slide engine with in-slide steps ---------- */
+const slides = [...document.querySelectorAll('.slide')];
+const notes = document.getElementById('notes'), count = document.getElementById('count');
+const STEP_FN = {
+  's-harness': st => { lightHarness(document.querySelector('#s-harness .harness-wrap'), st);
+                       document.getElementById('harness-caption').innerHTML = st ? H_STEPS[st].cap : '&nbsp;'; },
+  's-tree': st => drawTree(st),
+};
+let i = 0, step = 0;
+function maxStep() { return +(slides[i].dataset.steps || 0); }
+function render() {
+  slides.forEach((s, k) => s.classList.toggle('active', k === i));
+  const sl = slides[i], fn = STEP_FN[sl.id];
+  if (fn) fn(step);
+  sl.dataset.step = step;
+  sl.querySelectorAll('[data-from]').forEach(el => el.classList.toggle('pending', +el.dataset.from > step));
+  const sp = sl.querySelector('.speaker');
+  notes.textContent = sp ? sp.textContent : '';
+  count.textContent = (i + 1) + ' / ' + slides.length;
+  history.replaceState(null, '', '#' + (i + 1) + (step ? '.' + step : ''));
+}
+function next() { if (step < maxStep()) step++; else if (i < slides.length - 1) { i++; step = 0; } render(); }
+function prev() { if (step > 0) step--; else if (i > 0) { i--; step = maxStep(); } render(); }
+
+/* ---------- edit mode: E toggles editing, S (or Cmd/Ctrl+S) saves the edited file ---------- */
+const EDITABLE = '.slide h1, .slide h2, .slide p, .slide li, .slide td, .slide th';
+const DYNAMIC = '[id^="tree-"], .caption, svg';   /* regenerated by script: edit these in the source instead */
+const badge = document.createElement('div');
+badge.className = 'edit-badge';
+badge.textContent = 'Editing · click text to change · S save · E or Esc to stop';
+document.body.appendChild(badge);
+function setEditing(on) {
+  document.body.classList.toggle('editing', on);
+  document.querySelectorAll(EDITABLE).forEach(el => {
+    if (el.closest(DYNAMIC)) return;
+    if (on) el.setAttribute('contenteditable', 'true'); else el.removeAttribute('contenteditable');
+  });
+  if (on) { notes.setAttribute('contenteditable', 'true'); document.body.classList.add('show-notes'); }
+  else notes.removeAttribute('contenteditable');
+}
+notes.addEventListener('input', () => {
+  const sp = slides[i].querySelector('.speaker');
+  if (sp) sp.textContent = notes.textContent;
+});
+let fileHandle = null;   /* after the first save, later saves go straight to the same file */
+function flash(msg) {
+  badge.textContent = msg;
+  setTimeout(() => { badge.textContent = 'Editing · click text to change · S save · E or Esc to stop'; }, 4000);
+}
+async function saveFile() {
+  const clone = document.documentElement.cloneNode(true);
+  clone.querySelectorAll('.edit-badge').forEach(el => el.remove());
+  clone.querySelectorAll('[contenteditable]').forEach(el => el.removeAttribute('contenteditable'));
+  clone.querySelectorAll('.pending').forEach(el => el.classList.remove('pending'));
+  clone.querySelector('body').classList.remove('editing', 'show-notes');
+  const html = '<!doctype html>\n' + clone.outerHTML;
+  const name = location.pathname.split('/').pop() || 'index_v2.html';
+  if (window.showSaveFilePicker) {
+    try {
+      if (!fileHandle) fileHandle = await showSaveFilePicker({ suggestedName: name, types: [{ description: 'HTML', accept: { 'text/html': ['.html'] } }] });
+      const w = await fileHandle.createWritable(); await w.write(html); await w.close();
+      flash('Saved to ' + fileHandle.name);
+      return;
+    } catch (err) {
+      if (err.name === 'AbortError') { flash('Save cancelled'); return; }
+      /* otherwise fall through to a download */
+    }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  flash('Saved to Downloads · move it into the slides folder, replacing the original');
+}
+
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) { e.preventDefault(); saveFile(); return; }
+  if (e.target.isContentEditable) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.key === 'e' || e.key === 'E') { setEditing(!document.body.classList.contains('editing')); return; }
+  if (e.key === 'Escape' && document.body.classList.contains('editing')) { setEditing(false); return; }
+  if ((e.key === 's' || e.key === 'S') && document.body.classList.contains('editing')) { saveFile(); return; }
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); prev(); }
+  else if (e.key === 'n' || e.key === 'N') document.body.classList.toggle('show-notes');
+  else if (e.key === 'f' || e.key === 'F') document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+});
+document.addEventListener('click', e => {
+  if (document.body.classList.contains('editing')) return;
+  if (!e.target.closest('.notes, audio, video, button, a')) next();
+});
+{ const [a, b] = location.hash.slice(1).split('.');
+  i = Math.max(0, Math.min(slides.length - 1, (parseInt(a) || 1) - 1));
+  step = Math.max(0, Math.min(maxStep(), parseInt(b) || 0)); }
+render();
+</script>
+</body></html>
